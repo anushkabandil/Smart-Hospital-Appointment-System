@@ -9,11 +9,11 @@ import java.util.stream.Collectors;
 
 public class Main {
 
-    // ---------- MODEL ----------
     record Doctor(int id, String name, String specialization, double fee) {}
+
     record Patient(int id, String name, int age, String phone) {}
 
-    enum Status { BOOKED, CANCELLED }
+    enum Status { BOOKED, CANCELLED, SCHEDULED_LATER }
 
     record Appointment(
             int id,
@@ -29,9 +29,10 @@ public class Main {
         }
     }
 
-    // Sealed result type for booking: success or failure.
     sealed interface BookingResult permits BookingSuccess, BookingFailure {}
+
     record BookingSuccess(Appointment appointment) implements BookingResult {}
+
     record BookingFailure(String message) implements BookingResult {}
 
     private static final Scanner sc = new Scanner(System.in);
@@ -73,7 +74,7 @@ public class Main {
         boolean running = true;
         while (running) {
             showMenu();
-            int choice = readInt("Enter your choice: ");
+            int choice = readInt("Enter your choice from the above given options: ");
 
             // Switch expression
             String message = switch (choice) {
@@ -88,41 +89,73 @@ public class Main {
                 case 9 -> { generateHospitalReport(); yield "Report generated."; }
                 case 10 -> { generateAsyncReport(); yield "Async report completed."; }
                 case 11 -> { running = false; yield "Thank you for using the system!"; }
-                default -> "Invalid choice. Please enter 1-11.";
+                case 12 -> {
+                    displayDoctorsAbove600();
+                    yield "Filtering completed.";
+                }
+                case 13 -> {
+                    sortDoctorsByFee();
+                    yield "Sorting completed.";
+                }
+                default -> "Invalid choice. Please enter a valid choice ie 1 - 11.";
             };
             System.out.println("\n" + message);
         }
         sc.close();
     }
 
+
     private static void showMenu() {
         System.out.println("""
-
-                1. Display All Doctors
-                2. Search Doctor By Specialization
-                3. Search Patient By ID
-                4. Book Appointment
-                5. Display All Appointments
-                6. Search Appointment By ID
-                7. Cancel Appointment
-                8. Display Today's Appointments
-                9. Generate Hospital Report
-                10. Generate Async Report
-                11. Exit
-                """);
+            
+            =====================================
+               HOSPITAL APPOINTMENT MANAGEMENT
+            =====================================
+            
+            1. Display All Doctors
+            2. Search Doctor By Specialization
+            3. Search Patient By ID
+            4. Book Appointment
+            5. Display All Appointments
+            6. Search Appointment By ID
+            7. Cancel Appointment
+            8. Display Today's Appointments
+            9. Generate Hospital Report
+            10. Generate Async Report
+            11. Exit
+            12. Filter Doctors Above Rs. 600
+            13. Sort Doctors By Fee
+            """);
     }
+
 
     // ---------- MODULE 1: DOCTOR & PATIENT MANAGEMENT ----------
 
+
     private static void displayDoctors() {
-        System.out.println("\n--------------- DOCTOR LIST ---------------");
-        Consumer<Doctor> printer = d -> System.out.printf(
-                "ID: %d | %-10s | %-15s | Fee: Rs. %.2f%n",
-                d.id(), d.name(), d.specialization(), d.fee());
-        doctors.forEach(printer); // Consumer + method traversal
-        displayDoctorsAbove600();
-        sortDoctorsByFee();
+
+        // Supplier: Supplies the doctor list
+        Supplier<List<Doctor>> doctorSupplier =
+                () -> doctors;
+
+        // Function: Extracts doctor name
+        Function<Doctor, String> getDoctorName =
+                Doctor::name;
+
+        // Consumer: Displays doctor details
+        Consumer<Doctor> printer = d ->
+                System.out.println(
+                        "ID: " + d.id()
+                                + " | Name: " + getDoctorName.apply(d)
+                                + " | Specialization: " + d.specialization()
+                                + " | Fee: Rs. " + d.fee()
+                );
+
+        System.out.println("\n========== DOCTOR LIST ==========");
+
+        doctorSupplier.get().forEach(printer);
     }
+
 
     private static void searchDoctorBySpecialization() {
         String specialization = readText("Enter specialization: ");
@@ -277,7 +310,8 @@ public class Main {
     private static void displayTodaysAppointments() {
         LocalDate today = LocalDate.now();
         List<Appointment> todays = appointments.values().stream()
-                .filter(a -> a.date().equals(today))
+                .filter(a -> a.date().equals(today)
+                        && a.status() == Status.BOOKED)
                 .toList();
 
         if (todays.isEmpty()) System.out.println("No appointments scheduled for today.");
@@ -287,13 +321,13 @@ public class Main {
     // ---------- MODULE 3: ANALYTICS & ASYNC REPORT ----------
 
     private static void generateHospitalReport() {
-        long total = appointments.size();
+        var total = appointments.size();
         long booked = appointments.values().stream()
                 .filter(a -> a.status() == Status.BOOKED).count();
         long cancelled = appointments.values().stream()
                 .filter(a -> a.status() == Status.CANCELLED).count();
 
-        double revenue = appointments.values().stream()
+        var revenue = appointments.values().stream()
                 .filter(a -> a.status() == Status.BOOKED)
                 .mapToDouble(Appointment::fee)
                 .sum();
